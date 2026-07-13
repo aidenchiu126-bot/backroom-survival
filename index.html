@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Infinite Backrooms - Black TV Monster</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        /* Cinematic Vignette Overlay for realism */
+        #vignette {
+            position: absolute;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: radial-gradient(circle, transparent 30%, rgba(0,0,0,0.85) 100%);
+            pointer-events: none;
+            z-index: 5;
+        }
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ded29e;
+            text-align: center;
+            background: rgba(15, 15, 10, 0.9);
+            border: 2px solid #555;
+            padding: 35px;
+            border-radius: 4px;
+            cursor: pointer;
+            z-index: 10;
+            box-shadow: 0 0 20px rgba(0,0,0,1);
+        }
+        #subtitles {
+            position: absolute;
+            bottom: 15%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #fff;
+            font-size: 20px;
+            letter-spacing: 2px;
+            text-shadow: 2px 2px 8px #000;
+            pointer-events: none;
+            display: none;
+            z-index: 6;
+        }
+        #ui-hint {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(222, 210, 158, 0.6);
+            font-size: 14px;
+            pointer-events: none;
+            display: none;
+            line-height: 1.6;
+            z-index: 6;
+        }
+        #jumpscare {
+            position: absolute;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #050505;
+            color: #8b0000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            letter-spacing: 4px;
+            font-weight: bold;
+            z-index: 100;
+            display: none;
+        }
+        #jumpscare span {
+            font-size: 16px;
+            color: #444;
+            margin-top: 20px;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="vignette"></div>
+    <div id="instructions">
+        <h2>INTRUSION DETECTED</h2>
+        <p>Click to Initialize</p>
+        <span style="font-size: 12px; color: #777;">MOUSE = Look | W = Forward | C = Crouch (Silence) | M = Brightness</span>
+    </div>
+    <div id="subtitles">CRITICAL ERROR: NOCLIP DETECTED...</div>
+    <div id="ui-hint">
+        SYSTEM LEVEL: INFINITE CONFIGURATION<br>
+        [M] ADJUST EXPOSURE | [HOLD C] SILENT CROUCH
+    </div>
+    <div id="jumpscare">
+        REALITY PURGED
+        <span>REALLOCATING PLAYER VECTOR...</span>
+    </div>
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- 1. SETUP THREE.JS WITH REALISTIC SETTINGS ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0xd6ca90, 0.035); // Denser, more claustrophobic fog
+
+        const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        // ACES Filmic Tone Mapping gives a heavy cinematic, gritty look
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        let currentBrightness = 1.0;
+        renderer.toneMappingExposure = currentBrightness; 
+        container.appendChild(renderer.domElement);
+
+        // --- 2. MATERIALS (More Roughness for Realism) ---
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0xd6c585, roughness: 0.8, metalness: 0.1 });      
+        const realWallMat = new THREE.MeshStandardMaterial({ color: 0x444444, roughness: 0.9 });  
+        const carpetMat = new THREE.MeshStandardMaterial({ color: 0x73614c, roughness: 0.95 });    
+        const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xdfdfc0, roughness: 0.7 });   
+        const lightPanelMat = new THREE.MeshBasicMaterial({ color: 0xffffee });  
+        
+        // Monster Materials
+        const tvBodyMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.5 }); // Black plastic casing
+        const tvScreenMat = new THREE.MeshStandardMaterial({ color: 0x020202, roughness: 0.1, metalness: 0.9 }); // Glossy blank black screen
+        const wireMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.8 }); // Tangled dark wires
+
+        // --- 3. LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0xfffae0, 0.4); // Dropped ambient down for deeper, realistic shadows
+        scene.add(ambientLight);
+
+        // --- 4. THE REAL WORLD ENTRY CHAMBER ---
+        const entryGroup = new THREE.Group();
+        entryGroup.position.set(0, 50, 0); // Positioned high out of bounds
+        scene.add(entryGroup);
+
+        const realFloor = new THREE.Mesh(new THREE.PlaneGeometry(20, 40), new THREE.MeshStandardMaterial({color: 0x111111, roughness: 0.8}));
+        realFloor.rotation.x = -Math.PI / 2;
+        entryGroup.add(realFloor);
+
+        const glitchWall = new THREE.Mesh(new THREE.BoxGeometry(20, 12, 1), realWallMat);
+        glitchWall.position.set(0, 6, -20);
+        entryGroup.add(glitchWall);
+
+        const realLight = new THREE.PointLight(0xffffff, 1.5, 30);
+        realLight.position.set(0, 10, 0);
+        entryGroup.add(realLight);
+
+        // --- 5. INFINITE GENERATION ---
+        const CHUNK_SIZE = 40; 
+        const activeChunks = new Map(); 
+        const wallGeometry = new THREE.BoxGeometry(4, 9, 4);
+        const floorGeo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE);
+        const lightPanelGeo = new THREE.BoxGeometry(5, 0.1, 2.5);
+        const spawnedPointLights = [];
+
+        function createChunk(chunkX, chunkZ) {
+            const chunkKey = `${chunkX},${chunkZ}`;
+            if (activeChunks.has(chunkKey)) return;
+
+            const chunkGroup = new THREE.Group();
+            chunkGroup.position.set(chunkX * CHUNK_SIZE, 0, chunkZ * CHUNK_SIZE);
+
+            const floor = new THREE.Mesh(floorGeo, carpetMat);
+            floor.rotation.x = -Math.PI / 2;
+            chunkGroup.add(floor);
+
+            const ceiling = new THREE.Mesh(floorGeo, ceilingMat);
+            ceiling.rotation.x = Math.PI / 2;
+            ceiling.position.y = 9;
+            chunkGroup.add(ceiling);
+
+            // Lights
+            const lightPositions = [[-10, -10], [10, -10], [-10, 10], [10, 10]];
+            lightPositions.forEach(([lx, lz]) => {
+                const panel = new THREE.Mesh(lightPanelGeo, lightPanelMat);
+                panel.position.set(lx, 8.95, lz);
+                chunkGroup.add(panel);
+
+                const pLight = new THREE.PointLight(0xfff6d0, currentBrightness * 1.5, 30);
+                pLight.position.set(lx, 8.3, lz);
+                pLight.decay = 2; // Realistic light falloff
+                chunkGroup.add(pLight);
+                spawnedPointLights.push(pLight);
+            });
+
+            // Seeded Walls
+            const seed = Math.sin(chunkX * 12.9898 + chunkZ * 78.233) * 43758.5453;
+            let randomCount = 0;
+            function pseudoRandom() {
+                const x = Math.sin(seed + randomCount++) * 10000;
+                return x - Math.floor(x);
+            }
+
+            const numWalls = 6 + Math.floor(pseudoRandom() * 4);
+            for (let i = 0; i < numWalls; i++) {
+                const wall = new THREE.Mesh(wallGeometry, wallMat);
+                wall.position.x = (pseudoRandom() - 0.5) * (CHUNK_SIZE - 8);
+                wall.position.z = (pseudoRandom() - 0.5) * (CHUNK_SIZE - 8);
+                wall.position.y = 4.5;
+                chunkGroup.add(wall);
+            }
+
+            scene.add(chunkGroup);
+            activeChunks.set(chunkKey, chunkGroup);
+        }
+
+        function updateChunks(playerX, playerZ) {
+            const currentChunkX = Math.floor((playerX + CHUNK_SIZE / 2) / CHUNK_SIZE);
+            const currentChunkZ = Math.floor((playerZ + CHUNK_SIZE / 2) / CHUNK_SIZE);
+            const visibleKeys = new Set();
+            const viewRadius = 2; 
+
+            for (let x = -viewRadius; x <= viewRadius; x++) {
+                for (let z = -viewRadius; z <= viewRadius; z++) {
+                    const targetX = currentChunkX + x;
+                    const targetZ = currentChunkZ + z;
+                    createChunk(targetX, targetZ);
+                    visibleKeys.add(`${targetX},${targetZ}`);
+                }
+            }
+
+            for (let [key, chunkGroup] of activeChunks.entries()) {
+                if (!visibleKeys.has(key)) {
+                    chunkGroup.traverse((object) => {
+                        if (object.isMesh) object.geometry.dispose();
+                        if (object.isPointLight) {
+                            const index = spawnedPointLights.indexOf(object);
+                            if (index > -1) spawnedPointLights.splice(index, 1);
+                        }
+                    });
+                    scene.remove(chunkGroup);
+                    activeChunks.delete(key);
+                }
+            }
+        }
+
+        // --- 6. MONSTER DESIGN (DEEP BLACK TV HEAD & WIRE MODEL) ---
+        const monsterGroup = new THREE.Group();
+        
+        // Torso & Wire Wrap
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 4.2, 8), wireMat);
+        torso.position.y = 3.5;
+        monsterGroup.add(torso);
+
+        for(let i=0; i<25; i++) {
+            const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.4, 4), wireMat);
+            wire.position.y = 3.5;
+            wire.rotation.set((Math.random()-0.5)*0.5, (Math.random()-0.5)*3, (Math.random()-0.5)*0.5);
+            wire.position.set((Math.random()-0.5)*0.4, 3.5 + (Math.random()-0.5)*0.5, (Math.random()-0.5)*0.4);
+            monsterGroup.add(wire);
+        }
+
+        // Spider Legs & Arms
+        for(let i of [-1, 1]) {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.04, 3.5), wireMat);
+            leg.position.set(i * 0.4, 1.75, 0); leg.rotation.z = i * -0.12;
+            monsterGroup.add(leg);
+
+            const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.02, 4.8), wireMat);
+            arm.position.set(i * 0.55, 4.2, 0); arm.rotation.z = i * 0.25;
+            monsterGroup.add(arm);
+        }
+
+        // Pitch Black CRT TV Head
+        const tvBox = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 1.3), tvBodyMat);
+        tvBox.position.y = 6.1;
+        monsterGroup.add(tvBox);
+
+        // Glossy Reflective Black Screen
+        const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 0.1), tvScreenMat);
+        tvScreen.position.set(0, 6.1, 0.61);
+        monsterGroup.add(tvScreen);
+
+        monsterGroup.position.set(0, 0, -40);
+        scene.add(monsterGroup);
+
+        // --- 7. PLAYER INPUTS & STATE ---
+        let moveForward = false;
+        let isCrouching = false;
+        let gameState = "WAITING"; 
+        let cutsceneTimer = 0;
+
+        let pitch = 0, yaw = 0;
+        let playerEyeHeight = 2.0;
+
+        // Start high up in the real-world safety room
+        camera.position.set(0, 52, 15); 
+
+        const instructions = document.getElementById('instructions');
+        const subtitles = document.getElementById('subtitles');
+        const uiHint = document.getElementById('ui-hint');
+        const jumpscareDiv = document.getElementById('jumpscare');
+
+        instructions.addEventListener('click', () => {
+            if (gameState === "WAITING") {
+                instructions.style.display = 'none';
+                document.body.requestPointerLock();
+                gameState = "CUTSCENE";
+                cutsceneTimer = 0;
+            } else if (gameState === "PLAYING") {
+                document.body.requestPointerLock();
+            }
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            if (document.pointerLockElement !== document.body && gameState === "PLAYING") {
+                instructions.style.display = 'block';
+                instructions.querySelector('h2').innerText = "PAUSED";
+                instructions.querySelector('p').innerText = "Click to Return";
+                uiHint.style.display = 'none';
+            } else if (document.pointerLockElement === document.body && gameState === "PLAYING") {
+                instructions.style.display = 'none';
+                uiHint.style.display = 'block';
+            }
+        });
+
+        document.addEventListener('mousemove', (event) => {
+            if (document.pointerLockElement !== document.body || gameState !== "PLAYING") return;
+            yaw -= event.movementX * 0.0018;
+            pitch -= event.movementY * 0.0018;
+            pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch)); 
+            camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        });
+
+        document.addEventListener('keydown', (e) => { 
+            if (e.code === 'KeyW') moveForward = true; 
+            if (e.code === 'KeyC') isCrouching = true; 
+
+            if (e.code === 'KeyM' && gameState === "PLAYING") {
+                document.exitPointerLock();
+                setTimeout(() => {
+                    let userValue = prompt("Brightness Level (0.0 to 3.0):", currentBrightness);
+                    if (userValue !== null) {
+                        let num = parseFloat(userValue);
+                        if (!isNaN(num) && num >= 0) {
+                            currentBrightness = num;
+                            renderer.toneMappingExposure = currentBrightness;
+                            spawnedPointLights.forEach(light => { light.intensity = currentBrightness * 1.5; });
+                            ambientLight.intensity = Math.min(currentBrightness * 0.4, 0.8);
+                            scene.fog.color.setHex(currentBrightness <= 0.2 ? 0x020202 : 0xd6ca90);
+                        }
+                    }
+                    document.body.requestPointerLock();
+                }, 100);
+            }
+        });
+        
+        document.addEventListener('keyup', (e) => { 
+            if (e.code === 'KeyW') moveForward = false; 
+            if (e.code === 'KeyC') isCrouching = false; 
+        });
+
+        // --- 8. RENDERING & LOGIC LOOP ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            if (gameState === "CUTSCENE") {
+                cutsceneTimer += delta;
+                if (cutsceneTimer < 1.4) {
+                    camera.position.z -= 28 * delta; 
+                    camera.position.y = 52 + Math.sin(cutsceneTimer * 25) * 0.15; // Fast running shake
+                } 
+                else if (cutsceneTimer >= 1.4 && cutsceneTimer < 3.0) {
+                    subtitles.style.display = 'block';
+                    if (camera.position.y > 2.0) {
+                        camera.position.z -= 3 * delta;
+                        camera.position.y -= 35 * delta; // Accelerating noclip fall
+                        camera.rotation.z += 1.5 * delta; 
+                        camera.rotation.x += 0.4 * delta; 
+                    }
+                } 
+                else {
+                    subtitles.style.display = 'none';
+                    uiHint.style.display = 'block';
+                    camera.position.y = 2.0; 
+                    camera.rotation.set(0, 0, 0); 
+                    yaw = camera.rotation.y; pitch = camera.rotation.x;
+                    gameState = "PLAYING";
+                }
+            }
+
+            if (gameState === "PLAYING") {
+                let targetEyeHeight = isCrouching ? 0.9 : 2.0;
+                let currentMoveSpeed = isCrouching ? 2.2 : 6.0;
+                
+                playerEyeHeight += (targetEyeHeight - playerEyeHeight) * 8 * delta;
+
+                if (moveForward && document.pointerLockElement === document.body) {
+                    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+                    forward.y = 0; forward.normalize();
+                    camera.position.addScaledVector(forward, currentMoveSpeed * delta); 
+                    
+                    // Realistic breathing and step bobbing calculations
+                    let bobFreq = isCrouching ? 5 : 10;
+                    let bobAmp = isCrouching ? 0.015 : 0.07;
+                    camera.position.y = playerEyeHeight + Math.sin(time * bobFreq) * bobAmp;
+                    camera.rotation.z = Math.sin(time * (bobFreq / 2)) * (isCrouching ? 0.005 : 0.015); // Slight organic shoulder sway
+                } else {
+                    // Slight breathing bob when idle
+                    camera.position.y = playerEyeHeight + Math.sin(time * 1.8) * 0.01;
+                    camera.rotation.z *= 0.95; // Return to center alignment
+                }
+
+                updateChunks(camera.position.x, camera.position.z);
+
+                // --- AI INTELLIGENCE ---
+                monsterGroup.lookAt(camera.position.x, monsterGroup.position.y, camera.position.z);
+                const distanceToPlayer = monsterGroup.position.distanceTo(camera.position);
+
+                let noise = moveForward && !isCrouching;
+                let heard = noise && distanceToPlayer < 50;
+                let seen = distanceToPlayer < 22;
+
+                if (heard || seen) {
+                    const runDir = new THREE.Vector3().subVectors(camera.position, monsterGroup.position);
+                    runDir.y = 0; runDir.normalize();
+                    monsterGroup.position.addScaledVector(runDir, 8.8 * delta);
+                    
+                    // Twitching head distortion
+                    tvBox.position.x = (Math.random() - 0.5) * 0.15;
+                    tvScreen.position.x = tvBox.position.x;
+                } else {
+                    // Normal slow prowl
+                    monsterGroup.translateZ(1.8 * delta);
+                    tvBox.position.x = 0; tvScreen.position.x = 0;
+                }
+
+                // --- JUMPSCARE & RANDOMIZED SPAWNING SYSTEM ---
+                if (distanceToPlayer < 2.4) {
+                    gameState = "GAMEOVER";
+                    document.exitPointerLock();
+                    jumpscareDiv.style.display = "flex";
+                    uiHint.style.display = "none";
+                    
+                    setTimeout(() => {
+                        jumpscareDiv.style.display = "none";
+                        
+                        // Generates random map coordinates away from the center origin
+                        const randomSpawnX = (Math.random() - 0.5) * 300;
+                        const randomSpawnZ = (Math.random() - 0.5) * 300;
+
+                        // Teleport the player down into the new sector immediately
+                        camera.position.set(randomSpawnX, 2.0, randomSpawnZ);
+                        camera.rotation.set(0, Math.random() * Math.PI * 2, 0); // Random direction facing
+                        yaw = camera.rotation.y; pitch = camera.rotation.x;
+
+                        // Re-route the monster nearby to keep the pressure high, but out of initial sight
+                        monsterGroup.position.set(randomSpawnX + 45, 0, randomSpawnZ + 45);
+
+                        updateChunks(randomSpawnX, randomSpawnZ);
+
+                        gameState = "PLAYING";
+                        document.body.requestPointerLock();
+                    }, 3500);
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        updateChunks(0, 0);
+        animate();
+    </script>
+</body>
+</html>
